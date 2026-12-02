@@ -26,6 +26,44 @@ public static partial class BrandSplash
     /// <summary>From the first frame of the splash to the moment it goes, when the app is ready by then.</summary>
     public static readonly TimeSpan Duration = TimeSpan.FromSeconds(5);
 
+    /// <summary>The time of the splash once the user has skipped it at an earlier launch (<see cref="IsShort"/>):
+    /// longer only while the app really loads.</summary>
+    public static readonly TimeSpan ShortDuration = TimeSpan.FromSeconds(2);
+
+    // Set the first time the user skips the splash, kept across launches: the next launches last 2 seconds
+    private const string SkippedKey = "BrandSplash.Skipped";
+
+    /// <summary>True once the user has skipped the splash at an earlier launch: it then lasts
+    /// <see cref="ShortDuration"/>, or as long as the app takes to load.</summary>
+    public static bool IsShort
+    {
+        get
+        {
+            try
+            {
+                return Preferences.Default.Get(SkippedKey, false);
+            }
+            catch (Exception exception)
+            {
+                Warn(exception, "Could not read whether the splash was skipped");
+                return false;
+            }
+        }
+    }
+
+    /// <summary>The user skipped the splash: the next launches keep it to 2 seconds, or to the loading of the app.</summary>
+    internal static void RememberSkip()
+    {
+        try
+        {
+            if (!Preferences.Default.Get(SkippedKey, false)) Preferences.Default.Set(SkippedKey, true);
+        }
+        catch (Exception exception)
+        {
+            Warn(exception, "Could not remember that the splash was skipped");
+        }
+    }
+
     /// <summary>How long the splash waits, after its time or a skip, for an app that is not ready yet. Past it the
     /// splash goes anyway: an app stuck loading must not stay hidden behind it.</summary>
     public static readonly TimeSpan ReadyPatience = TimeSpan.FromSeconds(15);
