@@ -199,6 +199,13 @@ public static partial class BrandSplash
         if (_shown) return;
         _shown = true;
 
+        // Opened beside another app, in split screen: the app shows at once, without the splash
+        if (IsSplitScreen(window))
+        {
+            LetEverythingThrough();
+            return;
+        }
+
         // Without a handler there is nothing to lay the splash on: the app opens without it
         if (window.Handler?.MauiContext is not { } context)
         {
@@ -321,4 +328,7 @@ public static partial class BrandSplash
     /// <summary>Puts the splash's platform view above everything in the window; returns how to take it away, or null
     /// when it cannot.</summary>
     private static partial Action? Attach(Window window, BrandSplashView splash, IMauiContext context);
+
+    /// <summary>True when the app opens beside another one, in split screen: it then opens without the splash.</summary>
+    private static partial bool IsSplitScreen(Window window);
 }
