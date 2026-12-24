@@ -241,7 +241,8 @@ public partial class MainPage : ContentPage
         }
         catch (Exception ex)
         {
-            AuraHub.Publish(new Failed(ex.Message));
+            Log.Error(AuraLog.Tag, $"Start failed: {ex}");
+            AuraHub.Publish(new Failed(AuraProblem.ReasonOf(ex, AppStrings.ErrorUnexpected)));
         }
         finally
         {

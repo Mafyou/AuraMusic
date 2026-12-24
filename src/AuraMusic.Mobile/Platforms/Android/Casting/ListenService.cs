@@ -68,6 +68,7 @@ public sealed class ListenService : Service
     readonly Lock linksLock = new();
     int bluetoothLinks, wifiLinks;
     string master = "AuraMusic";
+    readonly SearchPatience patience = new(TimeProvider.System);
     AudioFocusRequestClass? focusRequest;
     NoisyReceiver? noisyReceiver;
 
@@ -104,6 +105,9 @@ public sealed class ListenService : Service
     /// </summary>
     void PublishStats()
     {
+        if (patience.HasRunOut(AuraHub.Current) && GiveUpSearching())
+            return;
+
         var report = stats.TakeReport();
         DiagnosticsHub.Publish(report);
         if (Interlocked.Increment(ref reports) % LogEveryReports != 0)
@@ -112,6 +116,23 @@ public sealed class ListenService : Service
             + $"{report.Kbps} kbps, buffer {report.BufferedMs}/{report.TargetMs} ms, drift {report.DriftPpm:+0;-0} ppm, caught up {report.CaughtUp}, "
             + $"concealed {report.Concealed}, skipped {report.Skipped}, rebuffers {report.Rebuffers}, dropped {report.Dropped}, "
             + $"underruns {stats.Underruns}, longest gap {stats.TakeLongestGap().TotalMilliseconds:F0} ms, gc {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
+    }
+
+    /// <summary>Nobody shares around: said on screen, and the service stops.</summary>
+    /// <returns><see langword="false"/> when a phone was found, or the user stopped, in the meantime.</returns>
+    bool GiveUpSearching()
+    {
+        lock (linksLock)
+        {
+            if (bluetoothLinks + wifiLinks > 0 || (cts?.IsCancellationRequested ?? true))
+                return false;
+        }
+
+        // Cancelled before it is said: the loops, which publish nothing once stopping, cannot cover the message
+        cts.Cancel();
+        AuraHub.Publish(new Failed(AppStrings.ErrorNobodyFound));
+        StopSelf();
+        return true;
     }
 
     /// <summary>Calls, navigation prompts or another music app lower or silence us instead of playing on top.</summary>
@@ -123,7 +144,7 @@ public sealed class ListenService : Service
                 .SetUsage(AudioUsageKind.Media)!
                 .SetContentType(AudioContentType.Music)!
                 .Build()!)!
-            .SetOnAudioFocusChangeListener(new FocusListener(gain))!
+            .SetOnAudioFocusChangeListener(new FocusListener(gain, StopSelf))!
             .Build()!;
         audio.RequestAudioFocus(focusRequest);
     }
@@ -444,7 +465,7 @@ public sealed class ListenService : Service
         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
         {
             Log.Error(AuraLog.Tag, $"Playback failed: {ex}");
-            AuraHub.Publish(new Failed(ex.Message));
+            AuraHub.Publish(new Failed(AuraProblem.ReasonOf(ex, AppStrings.ErrorUnexpected)));
             StopSelf();
         }
         catch (Exception)
@@ -698,14 +719,19 @@ public sealed class ListenService : Service
         public volatile float Value = 1;
     }
 
-    sealed class FocusListener(OutputGain gain) : Java.Lang.Object, AudioManager.IOnAudioFocusChangeListener
+    sealed class FocusListener(OutputGain gain, Action onLost) : Java.Lang.Object, AudioManager.IOnAudioFocusChangeListener
     {
-        public void OnAudioFocusChange(AudioFocus focusChange) => gain.Value = focusChange switch
+        public void OnAudioFocusChange(AudioFocus focusChange)
         {
-            AudioFocus.Gain => 1f,
-            AudioFocus.LossTransientCanDuck => 0.2f, // a navigation prompt or a notification: duck
-            _ => 0f,                                  // a call or another player: stay silent until it ends
-        };
+            gain.Value = focusChange switch
+            {
+                AudioFocus.Gain => 1f,
+                AudioFocus.LossTransientCanDuck => 0.2f, // a navigation prompt or a notification: duck
+                _ => 0f,                                  // a call: stay silent until it ends
+            };
+            if (focusChange is AudioFocus.Loss)
+                onLost(); // another player took over for good: Android never gives the sound back
+        }
     }
 
     sealed class NoisyReceiver(Action onNoisy) : BroadcastReceiver

@@ -63,7 +63,8 @@ public sealed class BroadcastService : Service
         }
         catch (Exception ex)
         {
-            AuraHub.Publish(new Failed(ex.Message));
+            Log.Error(AuraLog.Tag, $"Broadcast did not start: {ex}");
+            AuraHub.Publish(new Failed(AuraProblem.ReasonOf(ex, AppStrings.ErrorUnexpected)));
             StopSelf();
         }
         return StartCommandResult.NotSticky;
@@ -73,7 +74,7 @@ public sealed class BroadcastService : Service
     {
         var adapter = ((BluetoothManager)GetSystemService(BluetoothService)!).Adapter;
         if (adapter is not { IsEnabled: true })
-            throw new InvalidOperationException(AppStrings.ErrorBluetoothOffBroadcast);
+            throw new AuraProblem(AppStrings.ErrorBluetoothOffBroadcast);
 
         var resultCode = intent.GetIntExtra(ExtraResultCode, 0);
 #pragma warning disable CA1422 // the typed overload only exists on API 33+
@@ -81,7 +82,7 @@ public sealed class BroadcastService : Service
 #pragma warning restore CA1422
         var projectionManager = (MediaProjectionManager)GetSystemService(MediaProjectionService)!;
         projection = projectionManager.GetMediaProjection(resultCode, resultData)
-            ?? throw new InvalidOperationException(AppStrings.ErrorCaptureDenied);
+            ?? throw new AuraProblem(AppStrings.ErrorCaptureDenied);
         projection.RegisterCallback(new ProjectionStoppedCallback(this), null);
 
         recorder = CreateRecorder(projection);
@@ -141,7 +142,7 @@ public sealed class BroadcastService : Service
         if (stoppingToken.IsCancellationRequested)
             return; // stopping released what the loop was using under it
         Log.Error(AuraLog.Tag, $"Broadcast {loop} failed: {ex}");
-        AuraHub.Publish(new Failed(ex.Message));
+        AuraHub.Publish(new Failed(AuraProblem.ReasonOf(ex, AppStrings.ErrorUnexpected)));
         StopSelf();
     }
 
@@ -257,8 +258,9 @@ public sealed class BroadcastService : Service
                 // Usually Bluetooth being turned off. Without a server nobody can join any more: stop for real
                 // instead of capturing and encoding in the background behind an "error" screen.
                 var adapter = ((BluetoothManager)GetSystemService(BluetoothService)!).Adapter;
+                Log.Error(AuraLog.Tag, $"Bluetooth server lost: {ex}");
                 AuraHub.Publish(new Failed(adapter is { IsEnabled: true }
-                    ? string.Format(CultureInfo.CurrentCulture, AppStrings.ErrorConnectionLost, ex.Message)
+                    ? AppStrings.ErrorConnectionLost
                     : AppStrings.ErrorBluetoothOffBroadcast));
                 StopSelf();
                 return;
@@ -294,7 +296,10 @@ public sealed class BroadcastService : Service
                 {
                     FramePool.Return(pcm);
                     toEncode.Writer.TryComplete();
-                    return; // stopped, or the recorder died
+                    // Said, unless it is our own stop that ended the recorder: the screen went on saying it shares
+                    // while the listeners heard nothing.
+                    Fail("capture", new AuraProblem(AppStrings.ErrorCaptureCut), stoppingToken);
+                    return;
                 }
                 read += count;
             }

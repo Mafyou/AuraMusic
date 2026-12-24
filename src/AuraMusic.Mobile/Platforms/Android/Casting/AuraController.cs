@@ -10,10 +10,10 @@ public static class AuraController
         await EnsurePermissionsAsync(capture: true);
 
         var activity = Platform.CurrentActivity as MainActivity
-            ?? throw new InvalidOperationException(AppStrings.ErrorOpenApp);
+            ?? throw new AuraProblem(AppStrings.ErrorOpenApp);
         var (resultCode, data) = await activity.RequestMediaProjectionAsync();
         if (resultCode != Result.Ok || data is null)
-            throw new InvalidOperationException(AppStrings.ErrorCaptureDenied);
+            throw new AuraProblem(AppStrings.ErrorCaptureDenied);
 
         var intent = new Intent(Context, typeof(BroadcastService))
             .PutExtra(BroadcastService.ExtraResultCode, (int)resultCode)
@@ -37,7 +37,7 @@ public static class AuraController
     static async Task EnsurePermissionsAsync(bool capture)
     {
         if (await new AuraPermissions(capture).RequestAsync() != PermissionStatus.Granted)
-            throw new InvalidOperationException(capture
+            throw new AuraProblem(capture
                 ? AppStrings.ErrorPermissionsBroadcast
                 : AppStrings.ErrorPermissionsListen);
 

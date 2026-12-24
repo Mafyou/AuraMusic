@@ -50,7 +50,10 @@
   <data name="ErrorPermissionsListen" xml:space="preserve"><value>AuraMusic a besoin du Bluetooth et des notifications.</value></data>
   <data name="ErrorBluetoothOffBroadcast" xml:space="preserve"><value>Active le Bluetooth pour diffuser.</value></data>
   <data name="ErrorBluetoothOffListen" xml:space="preserve"><value>Active le Bluetooth pour écouter.</value></data>
-  <data name="ErrorConnectionLost" xml:space="preserve"><value>Connexion Bluetooth perdue : {0}</value></data>
+  <data name="ErrorConnectionLost" xml:space="preserve"><value>Connexion Bluetooth perdue.</value></data>
+  <data name="ErrorCaptureCut" xml:space="preserve"><value>Android a coupé la capture du son. Relance la diffusion.</value></data>
+  <data name="ErrorNobodyFound" xml:space="preserve"><value>Aucun téléphone ne diffuse autour de toi. Relance l'écoute quand l'autre diffuse.</value></data>
+  <data name="ErrorUnexpected" xml:space="preserve"><value>Ça n'a pas marché. Relance la diffusion ou l'écoute.</value></data>
   <data name="ErrorPairFirst" xml:space="preserve"><value>Appairez d'abord les téléphones dans les réglages Bluetooth.</value></data>
   <data name="SwitchLanguageDescription" xml:space="preserve"><value>Passer en anglais</value></data>
   <data name="WifiPermissionDenied" xml:space="preserve"><value>Wi-Fi refusé : la musique passe par le Bluetooth seulement.</value></data>
